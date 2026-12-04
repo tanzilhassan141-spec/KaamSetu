@@ -12,20 +12,14 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-const stats = [
-  { title: "Today's jobs", value: "4", detail: "Sample job count", icon: CalendarDays, color: "bg-blue-50 text-blue-700" },
-  { title: "New requests", value: "3", detail: "Sample requests", icon: ClipboardList, color: "bg-violet-50 text-violet-700" },
-  { title: "Monthly earnings", value: "₹3,450", detail: "Demo amount", icon: Wallet, color: "bg-emerald-50 text-emerald-700" },
-  { title: "Average rating", value: "4.8", detail: "Sample rating", icon: Star, color: "bg-amber-50 text-amber-700" },
-];
-
-const jobs = [
-  { id: "KS1024", customer: "Rahul Kumar", service: "Fan Installation", time: "11:00 AM", location: "Patia, Bhubaneswar", price: 299 },
-  { id: "KS1025", customer: "Priya Singh", service: "Switch Repair", time: "12:30 PM", location: "Saheed Nagar, Bhubaneswar", price: 199 },
-  { id: "KS1026", customer: "Amit Das", service: "Wiring Inspection", time: "3:00 PM", location: "Chandrasekharpur", price: 499 },
-];
-
-export default function ProviderDashboard() {
+import { useLiveRequests } from './ProviderPages';
+import { Link, useOutletContext } from 'react-router-dom';
+export default function ProviderDashboard(){
+ const { professionalName = "Professional" } = useOutletContext() || {};
+ const hour = new Date().getHours();
+ const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+ const {records,error,loading}=useLiveRequests(); const jobs=records.filter(b=>b.status==='pending').map(b=>({id:b._id,customer:b.customer?.name||'Customer',service:b.service,time:new Date(b.scheduledAt).toLocaleString(),location:b.address,price:b.estimatedPrice}));
+ const stats=[{title:'All bookings',value:records.length,detail:'Assigned to you',icon:CalendarDays,color:'bg-blue-50 text-blue-700'},{title:'New requests',value:jobs.length,detail:'Pending acceptance',icon:ClipboardList,color:'bg-violet-50 text-violet-700'},{title:'Completed jobs',value:records.filter(b=>b.status==='completed').length,detail:'Completed work',icon:Wallet,color:'bg-emerald-50 text-emerald-700'},{title:'Rating',value:'—',detail:'Reviews not connected',icon:Star,color:'bg-amber-50 text-amber-700'}];
   return (
     <main className="mx-auto max-w-[1500px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
       <motion.div
@@ -39,7 +33,7 @@ export default function ProviderDashboard() {
             Your workspace
           </p>
           <h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
-            Good morning, Professional 👋
+            {greeting}, {professionalName} 👋
           </h2>
           <p className="mt-3 text-sm leading-6 text-slate-500">
             Here's your activity overview. Make today a great workday.
@@ -48,16 +42,16 @@ export default function ProviderDashboard() {
 
         <span className="flex w-fit items-center gap-2 rounded-full bg-emerald-50 px-4 py-2.5 text-xs font-extrabold text-emerald-700">
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          Demo availability: Online
+          <Link to="/provider/profile">Manage availability</Link>
         </span>
       </motion.div>
 
       <div className="mt-6 flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-4">
         <ShieldCheck size={20} className="mt-0.5 shrink-0 text-blue-700" />
         <div>
-          <p className="text-sm font-extrabold text-blue-900">Dashboard preview</p>
+          <p className="text-sm font-extrabold text-blue-900">Live booking overview</p>
           <p className="mt-1 text-xs leading-5 text-blue-800/80">
-            Numbers and booking details below are sample data, not live customer records.
+            {error || (loading ? "Loading bookings…" : "Requests refresh every five seconds.")}
           </p>
         </div>
       </div>
@@ -93,10 +87,10 @@ export default function ProviderDashboard() {
           <div className="flex items-center justify-between border-b border-slate-100 p-5">
             <div>
               <h3 className="text-lg font-black">Recent booking requests</h3>
-              <p className="mt-1 text-xs text-slate-500">A quick overview of sample requests.</p>
+              <p className="mt-1 text-xs text-slate-500"><Link to="/provider/requests" className="text-blue-700">Open booking requests</Link></p>
             </div>
             <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-700">
-              {jobs.length} demo
+              {jobs.length} pending
             </span>
           </div>
 
@@ -108,7 +102,7 @@ export default function ProviderDashboard() {
                     <h4 className="text-sm font-extrabold">{job.customer}</h4>
                     <p className="mt-1 text-sm text-slate-600">{job.service}</p>
                     <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-                      <Clock3 size={14} /> Today, {job.time}
+                      <Clock3 size={14} /> {job.time}
                     </p>
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
                       <MapPin size={14} /> {job.location}
@@ -125,8 +119,8 @@ export default function ProviderDashboard() {
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-          <h3 className="text-lg font-black">Today&apos;s schedule</h3>
-          <p className="mt-1 text-xs text-slate-500">Sample work schedule</p>
+          <h3 className="text-lg font-black">Pending requests</h3>
+          <p className="mt-1 text-xs text-slate-500">Awaiting acceptance</p>
 
           <div className="mt-5 space-y-4">
             {jobs.map((job, index) => (
@@ -138,7 +132,7 @@ export default function ProviderDashboard() {
                   <p className="mt-1 text-xs text-slate-500">{job.customer}</p>
                   {index === 0 && (
                     <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-extrabold text-emerald-700">
-                      <CheckCircle2 size={12} /> Demo completed
+                      <CheckCircle2 size={12} /> Pending
                     </span>
                   )}
                 </div>

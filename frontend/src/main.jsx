@@ -11,6 +11,8 @@ import {
 import App from "./App.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
+import PortalSelect from "./pages/PortalSelect.jsx";
+import AdminDashboard from "./pages/AdminDashboard.jsx";
 
 // Separate customer application layout and pages
 import CustomerLayout from "./pages/CustomerLayout.jsx";
@@ -43,6 +45,14 @@ createRoot(document.getElementById("root")).render(
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
 
+        <Route
+  path="/admin/dashboard"
+  element={<AdminDashboard />}
+/>
+
+
+        <Route path="/portal" element={<PortalSelect />} />
+
         {/* Customer application */}
         <Route path="/customer" element={<CustomerLayout />}>
           <Route
@@ -53,6 +63,7 @@ createRoot(document.getElementById("root")).render(
           <Route path="search" element={<CustomerSearch />} />
           <Route path="bookings" element={<CustomerBookings />} />
           <Route path="profile" element={<CustomerProfile />} />
+          
         </Route>
 
         {/* Professional application */}

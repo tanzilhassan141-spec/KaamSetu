@@ -1,5 +1,7 @@
+import { useOutletContext } from "react-router-dom";
+import { bookingAPI, professionalAPI } from "../services/api";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion } from "motion/react";
 import {
   Search, Filter, MapPin, Clock3, Check, X,
@@ -32,22 +34,22 @@ function DemoNotice() {
   );
 }
 
-const initialRequests = [
-  { id: "KS1024", customer: "Rahul Kumar", service: "Fan Installation", time: "Today · 11:00 AM", location: "Patia, Bhubaneswar", amount: 299, status: "Pending", initials: "RK" },
-  { id: "KS1025", customer: "Priya Singh", service: "Switch Repair", time: "Today · 12:30 PM", location: "Saheed Nagar, Bhubaneswar", amount: 199, status: "Pending", initials: "PS" },
-  { id: "KS1026", customer: "Amit Das", service: "Wiring Inspection", time: "Today · 3:00 PM", location: "Chandrasekharpur, Bhubaneswar", amount: 499, status: "Pending", initials: "AD" },
-];
-
+export function useLiveRequests(){
+ const [records,setRecords]=useState([]), [error,setError]=useState(''), [loading,setLoading]=useState(true);
+ const refresh=useCallback(async()=>{try{const data=await bookingAPI.getProviderRequests();setRecords(data.bookings);setError('');}catch(e){setRecords([]);setError(e.message);}finally{setLoading(false);}},[]);
+ useEffect(()=>{refresh();const timer=setInterval(refresh,5000);return()=>clearInterval(timer);},[refresh]);
+ return {records,error,loading,refresh};
+}
+const statusLabel=s=>({pending:'Pending',accepted:'Accepted',rejected:'Declined',in_progress:'In progress',completed:'Completed',cancelled:'Cancelled'}[s]||s);
+const mapJob=b=>({id:b._id,customer:b.customer?.name||'Customer',service:b.service,time:new Date(b.scheduledAt).toLocaleString(),date:new Date(b.scheduledAt).toLocaleString(),location:b.address,amount:b.estimatedPrice,status:statusLabel(b.status),initials:(b.customer?.name||'C').slice(0,2).toUpperCase(),payment:b.paymentStatus,description:b.description,phone:b.customer?.phone});
 export function BookingRequests() {
-  const [requests, setRequests] = useState(initialRequests);
+  const {records,error,loading,refresh}=useLiveRequests();
+  const requests=records.map(mapJob);
+  const [actionError,setActionError]=useState(""); const [busy,setBusy]=useState(false);
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
 
-  const updateStatus = (id, status) => {
-    setRequests((current) =>
-      current.map((item) => item.id === id ? { ...item, status } : item)
-    );
-  };
+  const updateStatus=async(id,status)=>{setBusy(true);setActionError('');try{await bookingAPI.updateStatus(id,status==='Accepted'?'accepted':'rejected');await refresh();}catch(e){setActionError(e.message);}finally{setBusy(false);}};
 
   const visibleRequests = requests.filter((item) => {
     const matchesFilter = filter === "All" || item.status === filter;
@@ -63,7 +65,7 @@ export function BookingRequests() {
         title="Booking Requests"
         description="Review customer requests and decide which jobs to take."
       />
-      <DemoNotice />
+      {loading && <p>Loading bookings…</p>}{(error||actionError) && <p role="alert" className="text-red-700">{error||actionError}</p>}
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
         <div className="flex flex-1 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4">
@@ -116,7 +118,7 @@ export function BookingRequests() {
                     "bg-red-50 text-red-700"
                   }`}>{request.status}</span>
                 </div>
-                <p className="mt-2 text-sm text-slate-600">{request.service}</p>
+                <p className="mt-2 text-sm text-slate-600">{request.service}</p><p className="text-xs text-slate-500">{request.description} · {request.phone} · Payment: {request.payment}</p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
                   <span className="flex items-center gap-1.5"><Clock3 size={14} />{request.time}</span>
                   <span className="flex items-center gap-1.5"><MapPin size={14} />{request.location}</span>
@@ -130,10 +132,10 @@ export function BookingRequests() {
 
             {request.status === "Pending" && (
               <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4 sm:pl-[60px]">
-                <button onClick={() => updateStatus(request.id, "Accepted")} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700">
+                <button disabled={busy} onClick={() => updateStatus(request.id, "Accepted")} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700">
                   <Check size={16} /> Accept request
                 </button>
-                <button onClick={() => updateStatus(request.id, "Declined")} className="flex items-center gap-2 rounded-xl border border-red-200 px-5 py-3 text-sm font-bold text-red-600 hover:bg-red-50">
+                <button disabled={busy} onClick={() => updateStatus(request.id, "Declined")} className="flex items-center gap-2 rounded-xl border border-red-200 px-5 py-3 text-sm font-bold text-red-600 hover:bg-red-50">
                   <X size={16} /> Decline
                 </button>
               </div>
@@ -151,17 +153,12 @@ export function BookingRequests() {
   );
 }
 
-const sampleJobs = [
-  { id: "KS1019", customer: "Ananya Patel", service: "Light Installation", date: "Today · 9:30 AM", amount: 249, status: "Completed" },
-  { id: "KS1024", customer: "Rahul Kumar", service: "Fan Installation", date: "Today · 11:00 AM", amount: 299, status: "Accepted" },
-  { id: "KS1025", customer: "Priya Singh", service: "Switch Repair", date: "Today · 12:30 PM", amount: 199, status: "Accepted" },
-  { id: "KS1008", customer: "Amit Das", service: "Wiring Inspection", date: "Yesterday · 3:00 PM", amount: 499, status: "Completed" },
-];
-
 export function MyJobs() {
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
 
+  const {records,error,loading,refresh}=useLiveRequests(); const [actionError,setActionError]=useState(""); const [busy,setBusy]=useState(false);
+  const sampleJobs=records.filter(b=>["accepted","in_progress","completed"].includes(b.status)).map(mapJob);
   const jobs = sampleJobs.filter((job) =>
     (filter === "All" || job.status === filter) &&
     `${job.id} ${job.customer} ${job.service}`.toLowerCase().includes(query.toLowerCase())
@@ -174,13 +171,13 @@ export function MyJobs() {
         title="My Jobs"
         description="Keep track of accepted bookings and completed work."
       />
-      <DemoNotice />
+      {loading && <p>Loading jobs…</p>}{(error||actionError) && <p role="alert" className="text-red-700">{error||actionError}</p>}
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
         {[
-          { title: "All jobs", value: "12", icon: BriefcaseBusiness },
-          { title: "In progress", value: "2", icon: Clock3 },
-          { title: "Completed", value: "10", icon: CheckCircle2 },
+          { title: "All jobs", value: sampleJobs.length, icon: BriefcaseBusiness },
+          { title: "In progress", value: sampleJobs.filter(j=>j.status==="In progress").length, icon: Clock3 },
+          { title: "Completed", value: sampleJobs.filter(j=>j.status==="Completed").length, icon: CheckCircle2 },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -201,7 +198,7 @@ export function MyJobs() {
           className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
         />
         <div className="flex gap-2">
-          {["All", "Accepted", "Completed"].map((item) => (
+          {["All", "Accepted", "In progress", "Completed"].map((item) => (
             <button key={item} onClick={() => setFilter(item)} className={`rounded-xl px-4 py-3 text-xs font-bold ${filter === item ? "bg-blue-700 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>
               {item}
             </button>
@@ -233,7 +230,7 @@ export function MyJobs() {
                 <td className="px-5 py-4">
                   <span className={`rounded-full px-3 py-1.5 text-[10px] font-extrabold ${job.status === "Completed" ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}>
                     {job.status}
-                  </span>
+                  </span>{["Accepted","In progress"].includes(job.status)&&<button disabled={busy} className="ml-2 text-blue-700 font-bold" onClick={async()=>{setBusy(true);try{await bookingAPI.updateStatus(job.id,job.status==="Accepted"?"in_progress":"completed");await refresh();}catch(e){setActionError(e.message);}finally{setBusy(false);}}}>{job.status==="Accepted"?"Start service":"Complete service"}</button>}
                 </td>
               </tr>
             ))}
@@ -361,100 +358,12 @@ export function Earnings() {
   );
 }
 
-export function ProviderProfile() {
-  const [profile, setProfile] = useState({
-    name: "Ramesh Kumar",
-    business: "Ramesh Electrical Services",
-    email: "ramesh@example.com",
-    phone: "",
-    city: "Bhubaneswar, Odisha",
-    service: "Electrician",
-    price: "199",
-    bio: "Electrical installation, maintenance and repair services.",
-  });
-  const [saved, setSaved] = useState(false);
-
-  const update = (event) => {
-    setSaved(false);
-    setProfile((previous) => ({ ...previous, [event.target.name]: event.target.value }));
-  };
-
-  const fieldClass = "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-50";
-
-  return (
-    <main className="mx-auto max-w-[1100px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
-      <PageHeading
-        eyebrow="Your professional identity"
-        title="My Profile"
-        description="Maintain your business information and services."
-      />
-      <DemoNotice />
-
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSaved(true);
-        }}
-        className="mt-6 space-y-6"
-      >
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
-          <div className="flex flex-col gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-center">
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-700 text-2xl font-black text-white">
-              RK
-            </div>
-            <div className="flex-1">
-              <h3 className="text-lg font-black">Professional information</h3>
-              <p className="mt-1 text-sm text-slate-500">Update your display and business details.</p>
-            </div>
-            <span className="flex items-center gap-2 self-start rounded-full bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">
-              <ShieldCheck size={15} /> Demo verification status
-            </span>
-          </div>
-
-          <div className="mt-6 grid gap-5 sm:grid-cols-2">
-            {[
-              ["name", "Full name", "Your full name"],
-              ["business", "Business name", "Your service business"],
-              ["email", "Email address", "name@example.com"],
-              ["phone", "Phone number", "Enter phone number"],
-              ["city", "Service location", "City, state"],
-              ["service", "Service category", "Your profession"],
-              ["price", "Starting price (₹)", "199"],
-            ].map(([name, label, placeholder]) => (
-              <label key={name} className="block text-sm font-bold text-slate-700">
-                {label}
-                <input
-                  name={name}
-                  value={profile[name]}
-                  onChange={update}
-                  placeholder={placeholder}
-                  className={fieldClass}
-                />
-              </label>
-            ))}
-
-            <label className="block text-sm font-bold text-slate-700 sm:col-span-2">
-              About your services
-              <textarea
-                name="bio"
-                value={profile.bio}
-                onChange={update}
-                rows={4}
-                className={fieldClass}
-              />
-            </label>
-          </div>
-        </section>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {saved && <p className="text-sm font-semibold text-emerald-700">Preview form saved locally for this page session.</p>}
-          <button type="submit" className="ml-auto flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3.5 text-sm font-extrabold text-white hover:bg-blue-800">
-            <Save size={17} /> Save profile preview
-          </button>
-        </div>
-      </form>
-    </main>
-  );
+export function ProviderProfile(){
+ const {updateAccount}=useOutletContext();
+ const [name,setName]=useState('');
+ const [profile,setProfile]=useState({category:'Electrician',service:'',price:'',experience:'',location:'',available:false});const [user,setUser]=useState(null),[error,setError]=useState(''),[saved,setSaved]=useState(false),[busy,setBusy]=useState(true);
+ useEffect(()=>{professionalAPI.get().then(d=>{setUser(d.user);setName(d.user?.name||'');setProfile(p=>({...p,...d.professionalProfile}));}).catch(e=>setError(e.message)).finally(()=>setBusy(false));},[]);
+ return <main className="mx-auto max-w-5xl p-7"><PageHeading eyebrow="Professional identity" title="My Profile" description="Configure your service to appear in customer search."/><form className="mt-6 rounded-2xl border bg-white p-6 space-y-5" onSubmit={async e=>{e.preventDefault();setBusy(true);setSaved(false);setError('');try{const result=await professionalAPI.save({...profile,name:name.trim(),price:Number(profile.price),experience:Number(profile.experience)});setUser(result.user);setName(result.user.name);updateAccount(result.user);setSaved(true);}catch(e){setError(e.message);}finally{setBusy(false);}}}><label className="block text-sm font-bold">Full name<input required maxLength={100} value={name} onChange={e=>{setName(e.target.value);setSaved(false);}} className="block w-full border border-slate-200 rounded-xl p-3 mt-2 focus:outline-blue-500" /></label><p>{user?.email}</p>{[['category','Service category'],['service','Service name'],['price','Price (₹)'],['experience','Experience (years)'],['location','Service location']].map(([key,label])=><label key={key} className="block text-sm font-bold">{label}{key==='category'?<select className="block w-full border rounded-xl p-3 mt-2" value={profile[key]} onChange={e=>setProfile(p=>({...p,[key]:e.target.value}))}>{['Electrician','Plumber','AC Repair','Mechanic','Cleaning','Carpenter','Painting','Home Repair'].map(c=><option key={c}>{c}</option>)}</select>:<input required type={['price','experience'].includes(key)?'number':'text'} min="0" value={profile[key]??''} onChange={e=>setProfile(p=>({...p,[key]:e.target.value}))} className="block w-full border rounded-xl p-3 mt-2"/>}</label>)}<label className="flex gap-3"><input type="checkbox" checked={!!profile.available} onChange={e=>setProfile(p=>({...p,available:e.target.checked}))}/> Available for bookings</label><button disabled={busy||!user} className="bg-blue-700 text-white rounded-xl px-6 py-3 font-bold">Save profile</button>{saved&&<p className="text-green-700">Profile saved to MongoDB.</p>}{error&&<p role="alert" className="text-red-700">{error}</p>}</form></main>;
 }
 
 export function ProviderSettings() {
