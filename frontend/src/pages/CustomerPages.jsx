@@ -1,5 +1,6 @@
+import { bookingAPI, professionalAPI } from "../services/api";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import {
@@ -21,20 +22,55 @@ const categories = [
   { name: "Home Repair", icon: House, color: "bg-emerald-50 text-emerald-600" },
 ];
 
-const providers = [
-  { id: 1, name: "Ramesh Electricals", category: "Electrician", service: "Electrical repair", rating: "4.8", reviews: 128, price: 199, distance: "1.2 km", initials: "RE", color: "from-blue-500 to-indigo-600" },
-  { id: 2, name: "Shakti Plumbing", category: "Plumber", service: "Tap & pipe repair", rating: "4.6", reviews: 96, price: 150, distance: "1.5 km", initials: "SP", color: "from-cyan-500 to-blue-600" },
-  { id: 3, name: "CoolCare Services", category: "AC Repair", service: "AC servicing", rating: "4.9", reviews: 184, price: 399, distance: "2.1 km", initials: "CC", color: "from-violet-500 to-indigo-600" },
-  { id: 4, name: "QuickFix Auto", category: "Mechanic", service: "Vehicle inspection", rating: "4.7", reviews: 74, price: 249, distance: "2.3 km", initials: "QA", color: "from-orange-400 to-red-500" },
-  { id: 5, name: "FreshNest Cleaning", category: "Cleaning", service: "Home deep cleaning", rating: "4.8", reviews: 112, price: 299, distance: "1.8 km", initials: "FN", color: "from-teal-500 to-emerald-600" },
-  { id: 6, name: "WoodCraft Studio", category: "Carpenter", service: "Furniture repair", rating: "4.7", reviews: 68, price: 249, distance: "3.0 km", initials: "WC", color: "from-amber-500 to-orange-600" },
-];
-
-const sampleBookings = [
-  { id: "KS1024", service: "Fan Installation", provider: "Ramesh Electricals", date: "12 Oct 2026", time: "11:00 AM", price: 299, status: "Confirmed", initials: "RE" },
-  { id: "KS1025", service: "AC Servicing", provider: "CoolCare Services", date: "14 Oct 2026", time: "2:30 PM", price: 399, status: "Pending", initials: "CC" },
-  { id: "KS1019", service: "Tap Repair", provider: "Shakti Plumbing", date: "07 Oct 2026", time: "10:00 AM", price: 150, status: "Completed", initials: "SP" },
-];
+function useProviders(){const [providers,setProviders]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true);useEffect(()=>{professionalAPI.list().then(d=>setProviders(d.providers.map(u=>({id:u._id,name:u.name,...u.professionalProfile,distance:u.professionalProfile.location,initials:u.name.slice(0,2).toUpperCase(),color:'from-blue-500 to-indigo-600'})))).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);return {providers,error,loading};}
+const mapBooking=b=>({id:b._id,service:b.service,provider:b.provider?.name||'Professional',initials:(b.provider?.name||'P').slice(0,2).toUpperCase(),date:new Date(b.scheduledAt).toLocaleDateString(),time:new Date(b.scheduledAt).toLocaleTimeString(),price:b.estimatedPrice,status:({pending:'Pending',accepted:'Confirmed',rejected:'Rejected',in_progress:'In progress',completed:'Completed',cancelled:'Cancelled'})[b.status],method:b.paymentMethod,paymentStatus:b.paymentStatus,address:b.address,description:b.description});
+function BookingCheckout({ provider, onClose }) {
+  const navigate = useNavigate();
+  const [step, setStep] = useState(1);
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [address, setAddress] = useState("");
+  const [description, setDescription] = useState("");
+  const [method, setMethod] = useState("UPI");
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState(null);
+  const field = "mt-2 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-600";
+  const primary = "w-full rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800";
+  function next(event) {
+    event.preventDefault();
+    setError("");
+    if (!address.trim() || !(new Date(`${date}T${time}`).getTime() > Date.now())) {
+      setError("Enter a valid address and future date and time."); return;
+    }
+    setStep(2);
+  }
+  const lock=useRef(false);const [busy,setBusy]=useState(false);
+  async function confirm(){if(lock.current||receipt)return;lock.current=true;setBusy(true);setError('');try{const result=await bookingAPI.create({providerId:provider.id,scheduledAt:new Date(`${date}T${time}`).toISOString(),address:address.trim(),description:description.trim(),paymentMethod:method.toLowerCase()});setReceipt(mapBooking(result.booking));setStep(3);}catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}}
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+      <motion.section role="dialog" aria-modal="true" aria-label="Demo service checkout" initial={{opacity:0,scale:0.96}} animate={{opacity:1,scale:1}} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 text-slate-900 shadow-2xl">
+        <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold uppercase tracking-widest text-blue-700">Demo checkout · Step {step} of 3</span><button type="button" disabled={busy} onClick={onClose} aria-label="Close checkout"><X size={22}/></button></div>
+        <h2 className="mt-4 text-2xl font-black">{step===1 ? "Book a service" : step===2 ? "Dummy payment" : "Demo booking placed!"}</h2>
+        <div className="my-4 rounded-xl bg-blue-50 p-4"><p className="font-bold">{provider.name}</p><p className="text-sm text-slate-600">{provider.service}</p><p className="mt-2 text-2xl font-black">₹{provider.price}</p></div>
+        {step===1 && <form onSubmit={next} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3"><label className="text-sm font-bold">Date<input required type="date" value={date} onChange={e=>setDate(e.target.value)} className={field}/></label><label className="text-sm font-bold">Time<input required type="time" value={time} onChange={e=>setTime(e.target.value)} className={field}/></label></div>
+          <label className="block text-sm font-bold">Service address<textarea required maxLength={300} value={address} onChange={e=>setAddress(e.target.value)} className={field} placeholder="Use a fictional address for demo"/></label>
+          <label className="block text-sm font-bold">Describe the problem<textarea maxLength={1000} value={description} onChange={e=>setDescription(e.target.value)} className={field}/></label>
+          <button className={primary}>Proceed to Payment</button>
+        </form>}
+        {step===2 && <div className="space-y-3">
+          <p className="text-sm font-bold">Select payment method</p>
+          {["UPI", "Card", "Wallet", "Cash"].map(item=><label key={item} className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-3"><input type="radio" name="demo-payment" checked={method===item} onChange={()=>setMethod(item)}/>{item}</label>)}
+          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Test mode only. No real payment or bank details required. {method==="UPI" ? "Example: customer@demo" : method==="Card" ? "Simulated test card" : method==="Wallet" ? "Simulated wallet" : "Cash due after service."}</p>
+          <button type="button" disabled={busy} onClick={confirm} className={primary}>{method==="Cash" ? "Confirm Demo Booking" : `Simulate Payment · ₹${provider.price}`}</button>
+          <button type="button" disabled={busy} onClick={()=>{setError("");setStep(1);}} className="w-full rounded-xl border p-3 text-sm font-bold">Back</button>
+        </div>}
+        {step===3 && receipt && <div className="space-y-4 text-center"><CheckCircle2 size={48} className="mx-auto text-emerald-600"/><p className="font-bold text-emerald-700">{receipt.paymentStatus}</p><p className="text-sm">Booking ID: {receipt.id}</p><p className="text-sm text-slate-500">Booking saved to MongoDB and assigned to the selected professional.</p><button type="button" className={primary} onClick={()=>{onClose();navigate("/customer/bookings");}}>View My Bookings</button></div>}
+        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      </motion.section>
+    </div>
+  );
+}
 
 function PageHeading({ eyebrow, title, description }) {
   return (
@@ -49,7 +85,7 @@ function PageHeading({ eyebrow, title, description }) {
 function DemoNotice() {
   return (
     <p className="mt-5 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-800">
-      Demo preview: provider details and booking records are sample data, not live customer records.
+      Demo mode: provider profiles are samples. Bookings are saved only in this browser tab, not MongoDB.
     </p>
   );
 }
@@ -69,8 +105,8 @@ function ProviderCard({ provider, favorites, toggleFavorite, onBook }) {
           <p className="mt-1 text-xs text-slate-500">{provider.service}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
             <Star size={13} fill="#F59E0B" className="text-amber-500" />
-            <b>{provider.rating}</b>
-            <span className="text-slate-400">({provider.reviews} sample reviews)</span>
+            <b>New profile</b>
+            <span className="text-slate-400"></span>
           </div>
         </div>
         <button
@@ -88,14 +124,14 @@ function ProviderCard({ provider, favorites, toggleFavorite, onBook }) {
           <p className="mt-1 text-xl font-black">₹{provider.price}</p>
         </div>
         <span className="flex items-center gap-1 text-xs font-bold text-emerald-700">
-          <ShieldCheck size={15} /> Sample profile
+          <ShieldCheck size={15} /> Registered profile
         </span>
       </div>
 
       <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
         <span className="flex items-center gap-1"><MapPin size={14} /> {provider.distance}</span>
         <button onClick={() => onBook(provider)} className="flex items-center gap-1 rounded-lg bg-blue-700 px-4 py-2.5 font-bold text-white transition hover:bg-blue-800">
-          View service <ArrowRight size={14} />
+          Book Now <ArrowRight size={14} />
         </button>
       </div>
     </motion.article>
@@ -103,9 +139,11 @@ function ProviderCard({ provider, favorites, toggleFavorite, onBook }) {
 }
 
 export function CustomerHome() {
+ const {providers,error,loading}=useProviders();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [favorites, setFavorites] = useState([]);
+  const [selectedProvider, setSelectedProvider] = useState(null);
 
   const toggleFavorite = (id) => {
     setFavorites((previous) =>
@@ -222,20 +260,20 @@ export function CustomerHome() {
 
       <section className="mt-12">
         <div className="flex items-end justify-between gap-4">
-          <PageHeading eyebrow="Local professionals" title="Popular near you" description="Explore sample provider profiles and starting prices." />
+          <PageHeading eyebrow="Local professionals" title="Popular near you" description="Explore registered provider profiles and starting prices." />
           <Link to="/customer/search" className="hidden shrink-0 items-center gap-1 text-sm font-bold text-blue-700 sm:flex">
             Explore all <ArrowRight size={16} />
           </Link>
         </div>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {providers.slice(0, 3).map((provider) => (
+          {loading && <p>Loading professionals…</p>}{error && <p>{error}</p>}{!loading&&!error&&!providers.length&&<p>No available professionals yet.</p>}{providers.slice(0, 3).map((provider) => (
             <ProviderCard
               key={provider.id}
               provider={provider}
               favorites={favorites}
               toggleFavorite={toggleFavorite}
-              onBook={() => navigate("/customer/search")}
+              onBook={setSelectedProvider}
             />
           ))}
         </div>
@@ -253,16 +291,19 @@ export function CustomerHome() {
           </Link>
         </div>
       </section>
+    {selectedProvider && <BookingCheckout key={selectedProvider.id} provider={selectedProvider} onClose={() => setSelectedProvider(null)} />}
     </main>
   );
 }
 
 export function CustomerSearch() {
+ const {providers,error,loading}=useProviders();
   const params = new URLSearchParams(window.location.search);
   const initialQuery = params.get("q") || "";
   const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState("All");
   const [favorites, setFavorites] = useState([]);
+  const [selectedProvider, setSelectedProvider] = useState(null);
   const navigate = useNavigate();
 
   const filteredProviders = providers.filter((provider) => {
@@ -301,12 +342,12 @@ export function CustomerSearch() {
 
       <div className="mt-8 flex items-center justify-between gap-3">
         <h2 className="text-xl font-black">Available provider profiles</h2>
-        <span className="text-xs font-semibold text-slate-500">{filteredProviders.length} sample results</span>
+        <span className="text-xs font-semibold text-slate-500">{filteredProviders.length} results</span>
       </div>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {filteredProviders.map((provider) => (
-          <ProviderCard key={provider.id} provider={provider} favorites={favorites} toggleFavorite={toggleFavorite} onBook={() => navigate("/customer/bookings")} />
+        {loading && <p>Loading professionals…</p>}{error && <p>{error}</p>}{filteredProviders.map((provider) => (
+          <ProviderCard key={provider.id} provider={provider} favorites={favorites} toggleFavorite={toggleFavorite} onBook={setSelectedProvider} />
         ))}
       </div>
 
@@ -318,12 +359,15 @@ export function CustomerSearch() {
         </div>
       )}
       <DemoNotice />
+    {selectedProvider && <BookingCheckout key={selectedProvider.id} provider={selectedProvider} onClose={() => setSelectedProvider(null)} />}
     </main>
   );
 }
 
 export function CustomerBookings() {
   const [filter, setFilter] = useState("All");
+  const [sampleBookings,setBookings]=useState([]);
+  useEffect(()=>{let active=true;const refresh=()=>bookingAPI.getMyBookings().then(d=>{if(active)setBookings(d.bookings.map(mapBooking));}).catch(e=>{if(active)setNotice(e.message);});refresh();const t=setInterval(refresh,5000);return()=>{active=false;clearInterval(t);};},[]);
   const [notice, setNotice] = useState("");
 
   const bookingList = sampleBookings.filter((booking) =>
@@ -349,7 +393,7 @@ export function CustomerBookings() {
       </div>
 
       <div className="mt-7 flex flex-wrap gap-2">
-        {["All", "Confirmed", "Pending", "Completed"].map((item) => (
+        {["All", "Confirmed", "Pending", "In progress", "Completed", "Rejected", "Cancelled"].map((item) => (
           <button key={item} onClick={() => setFilter(item)} className={`rounded-full px-4 py-2.5 text-xs font-bold ${filter === item ? "bg-blue-700 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>
             {item}
           </button>
@@ -369,6 +413,7 @@ export function CustomerBookings() {
                 <p className="mt-1 text-sm text-slate-500">{booking.provider}</p>
                 <p className="mt-3 flex items-center gap-2 text-xs text-slate-500"><CalendarDays size={15} /> {booking.date} · {booking.time}</p>
                 <p className="mt-2 text-xs text-slate-400">Booking ID: {booking.id}</p>
+                <p className="mt-2 text-xs font-semibold text-blue-700">{booking.method} · {booking.paymentStatus}</p>
               </div>
               <p className="shrink-0 text-lg font-black">₹{booking.price}</p>
             </div>
@@ -376,14 +421,14 @@ export function CustomerBookings() {
               {booking.status === "Completed" ? (
                 <button onClick={() => setNotice("Reviews will be saved when the review API is added.")} className="flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-bold text-white"><Star size={15} /> Leave a review</button>
               ) : (
-                <button onClick={() => setNotice("Live booking details and cancellation will be added with the booking backend.")} className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700"><CalendarCheck size={15} /> Booking details</button>
+                <button onClick={() => setNotice(`Booking: ${booking.address} · ${booking.description || "No description"}`)} className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700"><CalendarCheck size={15} /> Booking details</button>
               )}
             </div>
           </motion.article>
         ))}
       </div>
 
-      {bookingList.length === 0 && <p className="mt-6 rounded-2xl bg-white p-10 text-center text-sm text-slate-500">No bookings in this category.</p>}
+      {bookingList.length === 0 && <p className="mt-6 rounded-2xl bg-white p-10 text-center text-sm text-slate-500">No bookings in this category. <Link to="/customer/search" className="font-bold text-blue-700">Book a service</Link></p>}
 
       {notice && (
         <div role="status" className="mt-5 flex items-center justify-between gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-800">

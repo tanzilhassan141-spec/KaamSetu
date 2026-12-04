@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, Navigate, useNavigate } from "react-router-dom";
 import {
   Activity,
   Bell,
@@ -39,6 +39,29 @@ const pageTitles = {
 export default function ProviderLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const [account, setAccount] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem("kaamsetu_user") || "null"); }
+    catch { return null; }
+  });
+  function updateAccount(user) {
+    const next = {...account, ...user, id: user._id || account?.id};
+    sessionStorage.setItem("kaamsetu_user", JSON.stringify(next));
+    setAccount(next);
+  }
+  function logout() {
+    sessionStorage.removeItem("kaamsetu_token");
+    sessionStorage.removeItem("kaamsetu_user");
+    setAccount(null);
+    navigate("/login?portal=professional", {replace:true});
+  }
+  if (!sessionStorage.getItem("kaamsetu_token") || account?.role !== "provider") {
+    return <Navigate to="/login?portal=professional" replace />;
+  }
+  const professionalName = account?.role === "provider" && typeof account.name === "string"
+    ? account.name.trim() || "Professional" : "Professional";
+  const initials = professionalName.split(/\s+/).slice(0, 2)
+    .map(word => Array.from(word)[0]).join("").toUpperCase();
 
   const title = pageTitles[location.pathname] || "Professional Workspace";
 
@@ -71,11 +94,11 @@ export default function ProviderLayout() {
       <div className="border-b border-slate-100 p-4">
         <div className="flex items-center gap-3 rounded-2xl bg-blue-50 p-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-700 font-black text-white">
-            P
+            {initials}
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-extrabold text-slate-800">
-              Professional account
+              {professionalName}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Service provider
@@ -133,12 +156,11 @@ export default function ProviderLayout() {
           </NavLink>
         </div>
 
-        <Link
-          to="/"
-          className="mt-3 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+        <button type="button" onClick={logout}
+          className="mt-3 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50"
         >
-          <LogOut size={18} /> Back to home
-        </Link>
+          <LogOut size={18} /> Logout
+        </button>
       </div>
     </div>
   );
@@ -205,7 +227,7 @@ export default function ProviderLayout() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
         >
-          <Outlet />
+          <Outlet context={{ professionalName, updateAccount }} />
         </motion.div>
       </div>
     </div>

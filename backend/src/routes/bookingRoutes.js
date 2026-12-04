@@ -1,0 +1,13 @@
+const express=require('express');
+const protect=require('../middleware/authMiddleware');
+const c=require('../controllers/bookingController');
+const router=express.Router();
+router.get('/providers',protect,c.listProviders);
+router.get('/provider/profile',protect,async(req,res)=>{try{const user=await require('../models/user').findById(req.user.userId).select('name email phone role professionalProfile');if(!user||user.role!=='provider')return res.status(403).json({success:false,message:'Professional account required'});res.json({success:true,user,professionalProfile:user.professionalProfile});}catch{res.status(500).json({success:false,message:'Unable to load profile'});}});
+router.patch('/provider/profile',protect,c.updateProfessionalProfile);
+router.post('/',protect,c.createBooking);
+router.get('/mine',protect,c.getMyBookings);
+router.get('/provider/requests',protect,c.getProviderRequests);
+router.patch('/:bookingId/status',protect,c.updateBookingStatus);
+router.patch('/:bookingId/cancel',protect,c.cancelBooking);
+module.exports=router;
