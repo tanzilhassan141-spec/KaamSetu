@@ -1,5 +1,6 @@
+import { professionalAPI } from "../services/api";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation, Navigate, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -45,10 +46,9 @@ export default function ProviderLayout() {
     catch { return null; }
   });
   function updateAccount(user) {
-    const next = {...account, ...user, id: user._id || account?.id};
-    sessionStorage.setItem("kaamsetu_user", JSON.stringify(next));
-    setAccount(next);
+    setAccount(previous=>{const next={...previous,...user,id:user._id||previous?.id};sessionStorage.setItem("kaamsetu_user",JSON.stringify(next));return next;});
   }
+  useEffect(()=>{let active=true;if(sessionStorage.getItem('kaamsetu_token')&&account?.role==='provider')professionalAPI.get().then(d=>{if(active)updateAccount(d.user);}).catch(()=>{});return()=>{active=false;};},[account?.role]);
   function logout() {
     sessionStorage.removeItem("kaamsetu_token");
     sessionStorage.removeItem("kaamsetu_user");
@@ -94,7 +94,7 @@ export default function ProviderLayout() {
       <div className="border-b border-slate-100 p-4">
         <div className="flex items-center gap-3 rounded-2xl bg-blue-50 p-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-700 font-black text-white">
-            {initials}
+            {account?.professionalPhoto?<img src={account.professionalPhoto} alt="Profile" className="h-full w-full rounded-xl object-cover"/>:initials}
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-extrabold text-slate-800">
@@ -227,7 +227,7 @@ export default function ProviderLayout() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
         >
-          <Outlet context={{ professionalName, updateAccount }} />
+          <Outlet context={{ professionalName, updateAccount, professionalPhoto:account?.professionalPhoto }} />
         </motion.div>
       </div>
     </div>

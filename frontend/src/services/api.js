@@ -91,4 +91,5 @@ export const bookingAPI = {
     }),
 };
 
-export const professionalAPI = { list:()=>apiRequest('/bookings/providers'), save:profile=>apiRequest('/bookings/provider/profile',{method:'PATCH',body:JSON.stringify(profile)}), get:()=>apiRequest('/bookings/provider/profile') };
+export const professionalAPI={list:()=>apiRequest('/bookings/providers'),get:()=>apiRequest('/bookings/provider/profile'),save:profile=>apiRequest('/bookings/provider/profile',{method:'PATCH',body:JSON.stringify(profile)}),savePhoto:photo=>apiRequest('/bookings/provider/photo',{method:'PATCH',body:JSON.stringify({photo})})};
+export const customerAPI={get:()=>apiRequest('/auth/customer/profile'),save:profile=>apiRequest('/auth/customer/profile',{method:'PATCH',body:JSON.stringify(profile)})};

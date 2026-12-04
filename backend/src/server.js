@@ -7,6 +7,7 @@ const cors = require("cors");
 const connectDB = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
+const adminRoutes = require("./routes/adminRoutes");
 
 const app = express();
 
@@ -25,7 +26,7 @@ app.use(express.json());
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/bookings", bookingRoutes);
-
+app.use("/api/admin", adminRoutes);
 // Test route
 app.get("/", (req, res) => {
   res.json({

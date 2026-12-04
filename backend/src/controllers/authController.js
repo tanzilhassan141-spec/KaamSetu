@@ -127,6 +127,9 @@ const loginUser = async (req, res) => {
       });
     }
 
+    if (user.blocked) {
+      return res.status(403).json({ success: false, message: "Account suspended" });
+    }
     const token = jwt.sign(
       {
         userId: user._id.toString(),

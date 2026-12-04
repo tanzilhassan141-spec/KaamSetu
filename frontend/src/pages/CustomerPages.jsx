@@ -1,7 +1,7 @@
-import { bookingAPI, professionalAPI } from "../services/api";
+import { bookingAPI, professionalAPI, customerAPI } from "../services/api";
 
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { motion } from "motion/react";
 import {
   Search, MapPin, Star, ArrowRight, Clock3, CalendarDays,
@@ -22,14 +22,15 @@ const categories = [
   { name: "Home Repair", icon: House, color: "bg-emerald-50 text-emerald-600" },
 ];
 
-function useProviders(){const [providers,setProviders]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true);useEffect(()=>{professionalAPI.list().then(d=>setProviders(d.providers.map(u=>({id:u._id,name:u.name,...u.professionalProfile,distance:u.professionalProfile.location,initials:u.name.slice(0,2).toUpperCase(),color:'from-blue-500 to-indigo-600'})))).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);return {providers,error,loading};}
+function useProviders(){const [providers,setProviders]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true);useEffect(()=>{professionalAPI.list().then(d=>setProviders(d.providers.map(u=>({id:u._id,name:u.name,...u.professionalProfile,photo:u.professionalPhoto,verified:u.verificationStatus==='approved',distance:u.professionalProfile.location,initials:u.name.slice(0,2).toUpperCase(),color:'from-blue-500 to-indigo-600'})))).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);return {providers,error,loading};}
 const mapBooking=b=>({id:b._id,service:b.service,provider:b.provider?.name||'Professional',initials:(b.provider?.name||'P').slice(0,2).toUpperCase(),date:new Date(b.scheduledAt).toLocaleDateString(),time:new Date(b.scheduledAt).toLocaleTimeString(),price:b.estimatedPrice,status:({pending:'Pending',accepted:'Confirmed',rejected:'Rejected',in_progress:'In progress',completed:'Completed',cancelled:'Cancelled'})[b.status],method:b.paymentMethod,paymentStatus:b.paymentStatus,address:b.address,description:b.description});
 function BookingCheckout({ provider, onClose }) {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
-  const [address, setAddress] = useState("");
+  const {user}=useOutletContext();
+  const [address, setAddress] = useState([user?.customerProfile?.address,user?.customerProfile?.city,user?.customerProfile?.state,user?.customerProfile?.pin].filter(Boolean).join(", ").slice(0,300));
   const [description, setDescription] = useState("");
   const [method, setMethod] = useState("UPI");
   const [error, setError] = useState("");
@@ -51,7 +52,7 @@ function BookingCheckout({ provider, onClose }) {
       <motion.section role="dialog" aria-modal="true" aria-label="Demo service checkout" initial={{opacity:0,scale:0.96}} animate={{opacity:1,scale:1}} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 text-slate-900 shadow-2xl">
         <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold uppercase tracking-widest text-blue-700">Demo checkout · Step {step} of 3</span><button type="button" disabled={busy} onClick={onClose} aria-label="Close checkout"><X size={22}/></button></div>
         <h2 className="mt-4 text-2xl font-black">{step===1 ? "Book a service" : step===2 ? "Dummy payment" : "Demo booking placed!"}</h2>
-        <div className="my-4 rounded-xl bg-blue-50 p-4"><p className="font-bold">{provider.name}</p><p className="text-sm text-slate-600">{provider.service}</p><p className="mt-2 text-2xl font-black">₹{provider.price}</p></div>
+        <div className="my-4 rounded-xl bg-blue-50 p-4">{provider.photo&&<img src={provider.photo} alt={`${provider.name} profile`} className="mb-2 h-14 w-14 rounded-full object-cover"/>}<p className="font-bold">{provider.name}</p><p className="text-sm text-slate-600">{provider.service}</p><p className="mt-2 text-2xl font-black">₹{provider.price}</p></div>
         {step===1 && <form onSubmit={next} className="space-y-4">
           <div className="grid grid-cols-2 gap-3"><label className="text-sm font-bold">Date<input required type="date" value={date} onChange={e=>setDate(e.target.value)} className={field}/></label><label className="text-sm font-bold">Time<input required type="time" value={time} onChange={e=>setTime(e.target.value)} className={field}/></label></div>
           <label className="block text-sm font-bold">Service address<textarea required maxLength={300} value={address} onChange={e=>setAddress(e.target.value)} className={field} placeholder="Use a fictional address for demo"/></label>
@@ -85,7 +86,7 @@ function PageHeading({ eyebrow, title, description }) {
 function DemoNotice() {
   return (
     <p className="mt-5 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-800">
-      Demo mode: provider profiles are samples. Bookings are saved only in this browser tab, not MongoDB.
+      Bookings use the backend. Payments are simulated for demonstration.
     </p>
   );
 }
@@ -98,7 +99,7 @@ function ProviderCard({ provider, favorites, toggleFavorite, onBook }) {
     >
       <div className="flex items-start gap-3">
         <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${provider.color} font-black text-white`}>
-          {provider.initials}
+          {provider.photo?<img src={provider.photo} alt={`${provider.name} profile`} className="h-full w-full rounded-2xl object-cover"/>:provider.initials}
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-extrabold">{provider.name}</h3>
@@ -124,7 +125,7 @@ function ProviderCard({ provider, favorites, toggleFavorite, onBook }) {
           <p className="mt-1 text-xl font-black">₹{provider.price}</p>
         </div>
         <span className="flex items-center gap-1 text-xs font-bold text-emerald-700">
-          <ShieldCheck size={15} /> Registered profile
+          <ShieldCheck size={15} /> {provider.verified?"Verified professional":"Registered profile"}
         </span>
       </div>
 
@@ -440,81 +441,12 @@ export function CustomerBookings() {
   );
 }
 
-export function CustomerProfile() {
-  const [profile, setProfile] = useState({ name: "", email: "", phone: "", address: "" });
-  const [saved, setSaved] = useState(false);
-
-  const update = (event) => {
-    setSaved(false);
-    setProfile((previous) => ({ ...previous, [event.target.name]: event.target.value }));
-  };
-
-  const fieldClass = "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-50";
-
-  return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <PageHeading eyebrow="Your account" title="My Profile" description="Manage your contact information and saved address." />
-      <DemoNotice />
-
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
-        <div className="flex items-center gap-4 border-b border-slate-100 pb-6">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-700"><UserRound size={29} /></div>
-          <div>
-            <h2 className="text-lg font-black">Personal information</h2>
-            <p className="mt-1 text-sm text-slate-500">Your profile details for bookings.</p>
-          </div>
-        </div>
-
-        <form onSubmit={(event) => { event.preventDefault(); setSaved(true); }} className="mt-6 grid gap-5 sm:grid-cols-2">
-          <label className="text-sm font-bold">Full name
-            <input name="name" value={profile.name} onChange={update} placeholder="Enter your name" required className={fieldClass} />
-          </label>
-          <label className="text-sm font-bold">Email address
-            <span className="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 px-4">
-              <Mail size={17} className="text-slate-400" />
-              <input type="email" name="email" value={profile.email} onChange={update} placeholder="you@example.com" required className="w-full py-3 text-sm outline-none" />
-            </span>
-          </label>
-          <label className="text-sm font-bold">Phone number
-            <span className="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 px-4">
-              <Phone size={17} className="text-slate-400" />
-              <input name="phone" value={profile.phone} onChange={update} placeholder="Enter phone number" className="w-full py-3 text-sm outline-none" />
-            </span>
-          </label>
-          <label className="text-sm font-bold">Saved address
-            <span className="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 px-4">
-              <MapPin size={17} className="text-slate-400" />
-              <input name="address" value={profile.address} onChange={update} placeholder="Area, city and PIN code" className="w-full py-3 text-sm outline-none" />
-            </span>
-          </label>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-            {saved && <p className="text-sm font-semibold text-emerald-700">Preview form saved for this page session.</p>}
-            <button className="ml-auto flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white hover:bg-blue-800"><Pencil size={16} /> Save profile preview</button>
-          </div>
-        </form>
-      </section>
-
-      <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
-        <h2 className="font-black">Account preferences</h2>
-        {[
-          { icon: MapPin, title: "Saved addresses", description: "Keep frequently used service addresses handy." },
-          { icon: Settings, title: "Notifications & security", description: "Account security options will be connected later." },
-          { icon: LogOut, title: "Sign out", description: "Logout will be connected to token handling." },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <button key={item.title} type="button" onClick={() => alert(`${item.title} will be implemented in a later step.`)} className="flex w-full items-center gap-3 border-b border-slate-100 py-4 text-left last:border-0">
-              <span className="rounded-xl bg-slate-50 p-2.5 text-blue-700"><Icon size={19} /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">{item.title}</span>
-                <span className="mt-1 block text-xs text-slate-500">{item.description}</span>
-              </span>
-              <ChevronRight size={17} className="text-slate-400" />
-            </button>
-          );
-        })}
-      </section>
-    </main>
-  );
+export function CustomerProfile(){
+ const {user,setUser}=useOutletContext();const [form,setForm]=useState(()=>({name:user.name||'',phone:user.phone||'',address:'',city:'',state:'',pin:'',photo:'',latitude:null,longitude:null,...user.customerProfile}));const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+ useEffect(()=>{let active=true;customerAPI.get().then(d=>{if(active){setForm({name:d.user.name,phone:d.user.phone,address:'',city:'',state:'',pin:'',photo:'',latitude:null,longitude:null,...d.user.customerProfile});setReady(true);}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[]);
+ const update=(key,value)=>{setForm(f=>({...f,[key]:value}));setNotice('');};
+ async function photo(e){const file=e.target.files?.[0];if(!file)return;setError('');if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5000000){setError('Choose a JPG, PNG or WebP under 5 MB');return;}setBusy(true);const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas');const scale=Math.min(1,240/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);const value=canvas.toDataURL('image/jpeg',0.65);if(value.length>80000)throw Error('Photo too large after compression');update('photo',value);}catch(e){setError(e.message);}finally{URL.revokeObjectURL(url);setBusy(false);}}
+ function locate(){setError('');if(!navigator.geolocation){setError('Location unavailable. Enter address manually.');return;}setBusy(true);navigator.geolocation.getCurrentPosition(p=>{setForm(f=>({...f,latitude:p.coords.latitude,longitude:p.coords.longitude}));setNotice('GPS coordinates captured. Enter your street address manually and save.');setBusy(false);},()=>{setError('Location permission denied or unavailable. Enter address manually.');setBusy(false);},{timeout:15000});}
+ async function save(e){e.preventDefault();setBusy(true);setError('');setNotice('');try{const {name,phone,address,city,state,pin,photo,latitude,longitude}=form;const d=await customerAPI.save({name,phone,address,city,state,pin,photo,latitude,longitude});setUser(d.user);sessionStorage.setItem('kaamsetu_user',JSON.stringify({id:d.user.id,name:d.user.name,email:d.user.email,phone:d.user.phone,role:d.user.role}));setNotice('Profile saved successfully.');}catch(e){setError(e.message);}finally{setBusy(false);}}
+ const field='mt-2 w-full rounded-xl border border-slate-200 p-3 text-sm';return <main className="mx-auto max-w-5xl p-6"><PageHeading eyebrow="Your account" title="My Profile" description="Manage your personal details and service location."/><form onSubmit={save} className="mt-6 rounded-3xl border bg-white p-6"><fieldset disabled={!ready||busy} className="space-y-6"><div className="flex flex-wrap items-center gap-4">{form.photo?<img src={form.photo} alt="Profile" className="h-24 w-24 rounded-full object-cover"/>:<UserRound size={64} className="rounded-full bg-blue-50 p-3 text-blue-700"/>}<label className="text-sm font-bold">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={photo} className="block max-w-full text-xs"/></label><button type="button" onClick={()=>update('photo','')} className="text-sm text-red-600">Remove photo</button></div><div className="grid gap-5 sm:grid-cols-2">{[['name','Full name',100],['phone','Phone number',30],['address','Complete address',300],['city','City',100],['state','State',100],['pin','PIN code',6]].map(([key,label,max])=><label key={key} className="text-sm font-bold">{label}<input className={field} maxLength={max} required={key==='name'||key==='phone'} value={form[key]||''} onChange={e=>update(key,e.target.value)}/></label>)}<label className="text-sm font-bold">Registered email<input readOnly value={user.email||''} className={field+' bg-slate-50'}/></label></div><div className="rounded-xl bg-blue-50 p-4"><button type="button" onClick={locate} className="flex gap-2 font-bold text-blue-700"><MapPin size={18}/>Use current location</button>{form.latitude!=null&&<p className="mt-2 text-sm">GPS saved in form: {form.latitude.toFixed(5)}, {form.longitude.toFixed(5)} <button type="button" onClick={()=>setForm(f=>({...f,latitude:null,longitude:null}))} className="text-red-600">Remove</button></p>}</div><button className="rounded-xl bg-blue-700 px-6 py-3 font-bold text-white">{busy?'Please wait…':'Save Profile'}</button></fieldset>{!ready&&!error&&<p>Loading profile…</p>}{notice&&<p role="status" className="mt-4 text-emerald-700">{notice}</p>}{error&&<p role="alert" className="mt-4 text-red-700">{error}</p>}</form></main>;
 }

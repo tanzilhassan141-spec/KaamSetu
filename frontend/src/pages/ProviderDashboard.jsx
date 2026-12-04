@@ -15,7 +15,7 @@ import {
 import { useLiveRequests } from './ProviderPages';
 import { Link, useOutletContext } from 'react-router-dom';
 export default function ProviderDashboard(){
- const { professionalName = "Professional" } = useOutletContext() || {};
+ const { professionalName = "Professional", professionalPhoto } = useOutletContext() || {};
  const hour = new Date().getHours();
  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
  const {records,error,loading}=useLiveRequests(); const jobs=records.filter(b=>b.status==='pending').map(b=>({id:b._id,customer:b.customer?.name||'Customer',service:b.service,time:new Date(b.scheduledAt).toLocaleString(),location:b.address,price:b.estimatedPrice}));
@@ -32,6 +32,7 @@ export default function ProviderDashboard(){
           <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-blue-700">
             Your workspace
           </p>
+          {professionalPhoto&&<Link to="/provider/profile"><img src={professionalPhoto} alt="Your profile" className="mt-3 h-16 w-16 rounded-full object-cover"/></Link>}
           <h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
             {greeting}, {professionalName} 👋
           </h2>
